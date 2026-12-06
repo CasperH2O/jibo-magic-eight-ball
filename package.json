@@ -1,0 +1,15 @@
+{
+  "name": "@be/eightball",
+  "version": "1.0.0",
+  "description": "Ask Jibo's Magic Eight Ball a yes-or-no question.",
+  "main": "index.js",
+  "config": { "standalone": true },
+  "jibo": {
+    "main": "index.html",
+    "type": "asset-pack",
+    "display-name": "magic eight ball",
+    "prompt": "Magic Eight Ball"
+  },
+  "engines": { "node": ">=6.0" },
+  "syncDependencies": ["jibo", "@be/be-framework"]
+}

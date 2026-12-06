@@ -3,6 +3,6 @@
    "version": "1.0.0",
    "supported": "3.2.0",
    "type": "skill",
-+  "permissions": ["microphone"],
+   "permissions": ["microphone"],
    "buttonColor": "#7985FF #373990"
  }

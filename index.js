@@ -8,6 +8,16 @@ const game = require('./game');
 const SHAKE = "<es name='Nope_01' layers='Body'/>";
 const ANSWER_DELAY = 4000;
 const LISTEN_SECONDS = 12;
+// Be force-closes a skill after 5 s, so close() must not wait longer than this for the SSM.
+const CANCEL_WAIT_MS = 2000;
+const PROMPT_WAIT_MS = 10000;
+
+// Resolves when the promise settles or after ms, whichever is first; a rejection becomes a resolve.
+function waitUpTo(ms, promise) {
+    let timer;
+    const timeout = new Promise(resolve => { timer = setTimeout(resolve, ms); });
+    return Promise.race([promise.catch(() => {}), timeout]).then(() => clearTimeout(timer));
+}
 
 class EightBall extends BeSkill {
     open() {
@@ -126,7 +136,7 @@ class EightBall extends BeSkill {
         if (this.session !== session || session.phase !== 'replay') return;
         session.phase = 'transition';
         this.render(session, session.answer || '8', ' ', false);
-        Promise.all([session.prompt.catch(() => {}), this.cancelListen(session)]).then(() => {
+        Promise.all([waitUpTo(PROMPT_WAIT_MS, session.prompt), waitUpTo(CANCEL_WAIT_MS, this.cancelListen(session))]).then(() => {
             if (this.session !== session || session.phase !== 'transition') return;
             if (choice === 'yes') this.run(session);
             else this.leave(session);
@@ -158,8 +168,9 @@ class EightBall extends BeSkill {
         const session = this.session;
         this.session = null;
         clearTimeout(session.timer);
-        Promise.all([this.cancelListen(session), Promise.resolve().then(() => jibo.embodied.speech.stop())])
-            .catch(error => this.log.warn('Stopping Magic Eight Ball failed', error))
+        const stopSpeech = Promise.resolve().then(() => jibo.embodied.speech.stop())
+            .catch(error => this.log.warn('Stopping Magic Eight Ball failed', error));
+        Promise.all([waitUpTo(CANCEL_WAIT_MS, this.cancelListen(session)), waitUpTo(CANCEL_WAIT_MS, stopSpeech)])
             .then(() => jibo.face.views.viewStackCleanup())
             .then(() => done(), done);
     }

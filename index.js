@@ -8,6 +8,7 @@ const game = require('./game');
 const SHAKE = "<es name='Nope_01' layers='Body'/>";
 const ANSWER_DELAY = 4000;
 const LISTEN_SECONDS = 12;
+const REPLAY_IDLE_MS = 60000;
 // Be force-closes a skill after 5 s, so close() must not wait longer than this for the SSM.
 const CANCEL_WAIT_MS = 2000;
 const PROMPT_WAIT_MS = 10000;
@@ -97,14 +98,20 @@ class EightBall extends BeSkill {
     promptReplay(session, prompt) {
         session.phase = 'replay';
         this.render(session, session.answer || '8', 'Try again?', true);
+        clearTimeout(session.idleTimer);
+        session.idleTimer = setTimeout(() => this.leave(session), REPLAY_IDLE_MS);
         session.prompt = jibo.embodied.speech.speak(prompt, {});
-        return session.prompt.then(() => this.listenForReplay(session));
+        return session.prompt.then(() => this.listenForReplay(session, false));
     }
 
-    listenForReplay(session) {
+    listenForReplay(session, repeated) {
         return this.listen(session, 'replay', ['yes', 'no']).then(text => {
             const choice = game.replayChoice(text);
-            if (choice) this.choose(session, choice);
+            if (choice) return this.choose(session, choice);
+            // Say what is expected once; after that only the buttons and the idle exit are left.
+            if (repeated || this.session !== session || session.phase !== 'replay') return null;
+            session.prompt = jibo.embodied.speech.speak('Say yes or no, or tap a button.', {});
+            return session.prompt.then(() => this.listenForReplay(session, true));
         });
     }
 
@@ -135,6 +142,7 @@ class EightBall extends BeSkill {
     choose(session, choice) {
         if (this.session !== session || session.phase !== 'replay') return;
         session.phase = 'transition';
+        clearTimeout(session.idleTimer);
         this.render(session, session.answer || '8', ' ', false);
         Promise.all([waitUpTo(PROMPT_WAIT_MS, session.prompt), waitUpTo(CANCEL_WAIT_MS, this.cancelListen(session))]).then(() => {
             if (this.session !== session || session.phase !== 'transition') return;
@@ -168,6 +176,7 @@ class EightBall extends BeSkill {
         const session = this.session;
         this.session = null;
         clearTimeout(session.timer);
+        clearTimeout(session.idleTimer);
         const stopSpeech = Promise.resolve().then(() => jibo.embodied.speech.stop())
             .catch(error => this.log.warn('Stopping Magic Eight Ball failed', error));
         Promise.all([waitUpTo(CANCEL_WAIT_MS, this.cancelListen(session)), waitUpTo(CANCEL_WAIT_MS, stopSpeech)])

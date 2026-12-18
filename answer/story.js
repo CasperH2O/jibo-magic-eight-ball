@@ -17,8 +17,7 @@ const TAU = Math.PI * 2;
 const deg = d => d * Math.PI / 180;
 
 // ---------- geometry (1280x720) ----------
-const DISC_D = 204;                               // the white 8-disc on the ball's back
-const EIGHT_D = 170;                              // the 8 keeps its size, so the larger disc gives it more white around it
+const DISC_D = 236;                               // the white 8-disc on the ball's back
 const BALL = { x: 640, y: 360, r: 280 };
 const FLOOR_Y = BALL.y + BALL.r;                  // rocking pivot
 const WIN = { dy: -56, rOut: 160, rIn: 142 };     // the window on the front, upper middle
@@ -169,7 +168,7 @@ const STATIC = ['body', 'disc', 'eight', 'shine', 'window', 'front', 'glass', 'f
 const ESSENTIAL = ['body', 'front', 'face'];
 
 function create(env) {
-    const PIXI = env.PIXI, FONT = env.font;
+    const PIXI = env.PIXI;
     const useMasks = env.masks !== false;
     const art = makeArt(env);
     const canvas = art.canvas;
@@ -195,14 +194,17 @@ function create(env) {
         disk(g, o, o, D / 2, diag(g, o, o, D / 2, '#F5F5F4', '#CBC9C7'));
         return c;
     }
+    // the toy's 8, as on the menu icon: two equal loops with cut corners, drawn in a 190 px disc and scaled
     function paintEight() {
-        const D = DISC_D, c = canvas(D, D), g = c.getContext('2d');
-        const E = EIGHT_D;
-        g.font = 'bold ' + Math.round(E * 0.74) + 'px ' + FONT;
-        g.textAlign = 'center'; g.textBaseline = 'alphabetic'; g.fillStyle = '#111114';
-        const m = g.measureText('8');
-        const asc = m.actualBoundingBoxAscent || E * 0.53, desc = m.actualBoundingBoxDescent || 0;
-        g.fillText('8', D / 2, D / 2 + (asc - desc) / 2);
+        const D = DISC_D, c = canvas(D, D), g = c.getContext('2d'), k = D / 190;
+        const loop = (y0, y1) => {
+            const x0 = 67, x1 = 123, q = 13;
+            g.moveTo(x0 + q, y0); g.lineTo(x1 - q, y0); g.lineTo(x1, y0 + q); g.lineTo(x1, y1 - q);
+            g.lineTo(x1 - q, y1); g.lineTo(x0 + q, y1); g.lineTo(x0, y1 - q); g.lineTo(x0, y0 + q); g.closePath();
+        };
+        g.scale(k, k);
+        g.strokeStyle = '#111114'; g.lineWidth = 11; g.lineJoin = 'miter';
+        g.beginPath(); loop(52, 95); loop(95, 138); g.stroke();
         return c;
     }
     function paintBall(g, o) { disk(g, o, o, BALL.r, diag(g, o, o, BALL.r, '#3E3E52', '#101018')); }

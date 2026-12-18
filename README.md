@@ -6,14 +6,8 @@ To open it by voice, say “Hey Jibo, magic eight ball”, “Hey Jibo, ask the 
 
 ## Install on BEam
 
-Requires 5x1 / BEam 3.2.0 or later and working speech recognition. In **BEacon → Store → ⋯ → Upload Skill ZIP**, select the packaged ZIP, then open **Magic Eight Ball** from Jibo’s menu.
+Requires 5x1 / BEam 3.2.0 or later and working speech recognition. In **BEacon → Store → ⋯ → Upload ZIP**, select the packaged ZIP, then open **Magic Eight Ball** from Jibo’s menu. BEacon asks you to allow the microphone: the skill needs it to hear your question and your yes or no.
 
-To package from source, run this command from the repository root:
+## Privacy
 
-```sh
-zip jibo-magic-eight-ball.zip manifest.json icon.png README.md LICENSE package.json index.html index.js game.js yes.png no.png
-```
-
-The skill uses Jibo’s existing speech service for the question and spoken replay choice. It draws an answer at random and keeps the transcript only in memory during the turn. Touch replay stays available after the voice window times out.
-
-The BEam asset-pack format follows [Still Alive](https://github.com/ZaneThePython/StillAlive).
+The skill uses Jibo’s existing speech service for the question and spoken replay choice, so what you say is handled like anything else you say to Jibo. It draws an answer at random and keeps the transcript only in memory during the turn. Touch replay stays available after the voice window times out.

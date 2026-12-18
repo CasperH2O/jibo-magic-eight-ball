@@ -16,6 +16,8 @@ const REPLAY_IDLE_MS = 60000;
 const CANCEL_WAIT_MS = 2000;
 const PROMPT_WAIT_MS = 10000;
 const QUESTION_HINT = 'Ask a yes-or-no question';
+const ASK = 'What is your yes or no question?';
+const ASK_AGAIN = 'I didn’t hear a question. What is your question?';
 
 // Resolves when the promise settles or after ms, whichever is first; a rejection becomes a resolve.
 function waitUpTo(ms, promise) {
@@ -185,13 +187,12 @@ class EightBall extends BeSkill {
         session.answer = null;
         session.roundStage = undefined;
         this.render(session, '8', QUESTION_HINT, false);
-        return jibo.embodied.speech.speak('What is your yes or no question?', {})
-            .then(() => this.listen(session, 'question'))
+        // Nothing heard: ask once more by voice, as a replay offer would put its buttons over the question screen (D29).
+        return this.askOnce(session, ASK)
+            .then(question => question || this.askOnce(session, ASK_AGAIN))
             .then(question => {
                 if (this.session !== session || session.phase !== 'question') return;
-                if (!question) {
-                    return this.promptReplay(session, 'I didn’t hear a question. Want to try again?');
-                }
+                if (!question) return this.giveUp(session);
                 session.phase = 'shaking';
                 session.answer = game.chooseAnswer(Math.random);
                 let stage = session.roundStage = this.animated(session);
@@ -216,6 +217,19 @@ class EightBall extends BeSkill {
             });
     }
 
+    // Speaks the prompt and listens for the question; '' when nothing usable was heard or the round ended.
+    askOnce(session, prompt) {
+        return this.speakIn(session, 'question', prompt).then(() => this.listen(session, 'question'));
+    }
+
+    // Still no question after asking twice: clear the question hint, say goodbye and close (D29).
+    giveUp(session) {
+        session.phase = 'goodbye';
+        this.render(session, '8', ' ', false);
+        return waitUpTo(PROMPT_WAIT_MS, this.speakIn(session, 'goodbye', 'Okay, maybe another time.'))
+            .then(() => this.leave(session));
+    }
+
     // Speaks while the session is still in `phase`; resolves at once otherwise.
     speakIn(session, phase, text) {
         if (this.session !== session || session.phase !== phase) return Promise.resolve();
@@ -233,15 +247,15 @@ class EightBall extends BeSkill {
 
     offerReplay(session) {
         if (this.session !== session || session.phase !== 'answer') return;
-        this.promptReplay(session, 'Want to try again?').catch(error => this.fail(session, error));
+        this.promptReplay(session).catch(error => this.fail(session, error));
     }
 
-    promptReplay(session, prompt) {
+    promptReplay(session) {
         session.phase = 'replay';
-        this.render(session, session.answer || '8', 'Try again?', true);
+        this.render(session, session.answer, 'Try again?', true);
         clearTimeout(session.idleTimer);
         session.idleTimer = setTimeout(() => this.leave(session), REPLAY_IDLE_MS);
-        session.prompt = jibo.embodied.speech.speak(prompt, {});
+        session.prompt = jibo.embodied.speech.speak('Want to try again?', {});
         return session.prompt.then(() => this.listenForReplay(session, false));
     }
 
@@ -280,7 +294,7 @@ class EightBall extends BeSkill {
         if (this.session !== session || session.phase !== 'replay') return;
         session.phase = 'transition';
         clearTimeout(session.idleTimer);
-        this.render(session, session.answer || '8', ' ', false);
+        this.render(session, session.answer, ' ', false);
         if (session.roundStage) session.roundStage.reset();
         Promise.all([waitUpTo(PROMPT_WAIT_MS, session.prompt), waitUpTo(CANCEL_WAIT_MS, this.cancelListen(session))]).then(() => {
             if (this.session !== session || session.phase !== 'transition') return;

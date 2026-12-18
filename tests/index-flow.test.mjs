@@ -36,6 +36,7 @@ const fakeJibo = {
     embodied: { speech: {
         speak(text) {
             world.speeches.push({ text, at: Date.now() });
+            if (world.hang === text) return new Promise(() => {});
             return new Promise(resolve => setTimeout(resolve, text.indexOf('<es') === 0 ? 1400 : 1500));
         },
         stop() { return Promise.resolve(); }
@@ -211,6 +212,60 @@ test('animated screen: a scene that fails while painting shows the plain questio
     assert.equal(screenNow().title, 'MAGIC EIGHT BALL');
     assert.equal(screenNow().hint, 'Ask a yes-or-no question');
     assert.equal(screenNow().buttons, false);
+    await finish(skill);
+});
+
+test('no question heard: Jibo asks once more by voice, without the replay buttons', async () => {
+    const skill = start({ animation: true, story: true }, { scene: fakeScene(), heard: ['', 'will it rain'] });
+    await advance(1500 + 300 + 100);
+    assert.equal(texts()[1], 'I didn’t hear a question. What is your question?');
+    assert.equal(screenNow().buttons, false);
+    await advance(1500 + 300 + 100);
+    assert.equal(world.turns.length, 2);
+    assert.equal(screenNow().buttons, false);
+    await advance(100);
+    assert.match(texts()[2], /^<es name='shift_10'/, 'the question heard on the second try starts the round');
+    assert.ok(!texts().includes('Okay, maybe another time.'));
+    assert.equal(world.exited, 0);
+    await finish(skill);
+});
+
+test('no question heard twice: a goodbye that never ends still closes the skill after 10 s', async () => {
+    const skill = start({ animation: false }, { heard: [], hang: 'Okay, maybe another time.' });
+    await advance(2 * (1500 + 300) + 200);
+    assert.equal(texts().pop(), 'Okay, maybe another time.');
+    assert.equal(world.components.hint.text, ' ', 'the question hint is gone during the goodbye');
+    await advance(9000);
+    assert.equal(world.exited, 0);
+    await advance(1200);
+    assert.equal(world.exited, 1);
+    await finish(skill);
+});
+
+for (const [when, ms] of [['during the second listen', 1500 + 300 + 1500 + 100], ['during the goodbye', 2 * (1500 + 300) + 200]]) {
+    test('close ' + when + ': nothing more is said and the skill does not exit by itself', async () => {
+        const skill = start({ animation: false }, { heard: [] });
+        await advance(ms);
+        const said = texts().length;
+        await finish(skill);
+        mock.timers.enable({ apis: ['setTimeout', 'Date'], now: Date.now() });
+        await advance(12000);
+        mock.timers.reset();
+        assert.equal(texts().length, said);
+        assert.equal(world.exited, 0);
+        assert.equal(world.cleaned, 1);
+    });
+}
+
+test('no question heard twice: Jibo says goodbye and closes, the buttons never show', async () => {
+    const skill = start({ animation: false }, { heard: [] });
+    let buttons = false;
+    for (let i = 0; i < 60; i++) { await advance(100); buttons = buttons || screenNow().buttons; }
+    assert.deepEqual(texts(), ['What is your yes or no question?', 'I didn’t hear a question. What is your question?',
+        'Okay, maybe another time.']);
+    assert.equal(world.turns.length, 2);
+    assert.equal(world.exited, 1);
+    assert.equal(buttons, false);
     await finish(skill);
 });
 
